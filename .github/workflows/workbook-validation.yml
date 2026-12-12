@@ -1,0 +1,40 @@
+name: Azure Monitor content validation
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  validate-workbooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate JSON and workbook documents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root = Path('Azure Services')
+          json_files = list(root.rglob('*.json')) + list(root.rglob('*.workbook'))
+          query_files = list(root.rglob('*.kql'))
+          if len(json_files) < 20 or len(query_files) < 100:
+              raise SystemExit(f'Unexpected content drop: JSON/workbooks={len(json_files)} KQL={len(query_files)}')
+          problems = []
+          for path in json_files:
+              try:
+                  data = json.loads(path.read_text(encoding='utf-8-sig'))
+                  if not isinstance(data, (dict, list)):
+                      problems.append(f'{path}: top-level JSON must be an object or array')
+              except (UnicodeError, ValueError) as exc:
+                  problems.append(f'{path}: {exc}')
+          print(f'Checked {len(json_files)} JSON/workbooks and found {len(query_files)} KQL queries')
+          for item in problems[:30]:
+              print(item)
+          if problems:
+              raise SystemExit(f'Invalid JSON/workbook files: {len(problems)}')
+          PY
